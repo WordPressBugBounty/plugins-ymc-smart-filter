@@ -1,12 +1,12 @@
 ===  YMC Filter ===
 Plugin Name: YMC Filter
 Contributors: YMC
-Version: 3.15.0
+Version: 3.15.1
 Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=wss.office21@gmail.com&currency_code=USD
-Tags: filter, grid, ajax, search, masonry
+Tags: filter, grid, ajax, search, posts
 Requires at least: 6.2
-Tested up to: 7.1
-Stable tag: 3.15.0
+Tested up to: 7.2
+Stable tag: 3.15.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://github.com/YMC-22/Filter-Grids/blob/main/LICENSE
