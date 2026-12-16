@@ -761,45 +761,103 @@ class Get_Posts {
 	/**
 	 * Retrieves and displays the content for a popup based on the provided post ID, filter ID, and target ID.
 	 */
-	public function get_post_popup() {
+   public function get_post_popup() {
 
-		if ( ! isset($_POST['nonce_code']) || ! wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce_code'])), Plugin::$instance->token_f) ) exit;
+      // Verify frontend nonce.
+      if (
+         ! isset($_POST['nonce_code']) ||
+         ! wp_verify_nonce(
+               sanitize_text_field(wp_unslash($_POST['nonce_code'])),
+               Plugin::$instance->token_f
+         )
+      ) {
+         exit;
+      }
 
-		$output = '';
-		$post_id   = !empty($_POST['post_id']) ? (int) sanitize_text_field(wp_unslash($_POST['post_id'])) : '';
-		$filter_id = !empty($_POST['filter_id']) ? sanitize_text_field(wp_unslash($_POST['filter_id'])) : '';
-		$target_id = !empty($_POST['target_id']) ? sanitize_text_field(wp_unslash($_POST['target_id'])) : '';
+      $output = '';
 
-		$title = get_the_title($post_id);
+      $post_id = !empty($_POST['post_id'])
+         ? absint(wp_unslash($_POST['post_id']))
+         : 0;
 
-		$post = get_post( $post_id );
+      $filter_id = !empty($_POST['filter_id'])
+         ? sanitize_text_field(wp_unslash($_POST['filter_id']))
+         : '';
 
-		if(!empty($post))
-		{
-			$content = apply_filters('the_content', $post->post_content);
+      $target_id = !empty($_POST['target_id'])
+         ? sanitize_text_field(wp_unslash($_POST['target_id']))
+         : '';
 
-			$output .= '<article class="popup-content">';
+      // Get post.
+      $post = get_post($post_id);
 
-			if( has_post_thumbnail($post_id) ) :
-				$output .=  '<figure class="image-inner"><img src="'. get_the_post_thumbnail_url( $post_id, 'full' ) .'"></figure>';
-			endif;
+      if (!empty($post)) {
 
-			$output .= '<header class="title">'.$title.'</header>';
-			$output .= '<div class="content">'.$content.'</div>';
-			$output .= '</article>';
+         // Check post visibility and user permissions.
+         $is_public = is_post_publicly_viewable($post);
+         $can_read  = current_user_can('read_post', $post_id);
 
-			$output = apply_filters('ymc_popup_custom_layout_'.$filter_id, $output, $post_id);
-			$output = apply_filters('ymc_popup_custom_layout_'.$filter_id.'_'.$target_id, $output, $post_id);
-		} else {
-			$output = esc_html__('Post not found', 'ymc-smart-filter');
-		}
+         if (!$is_public && !$can_read) {
 
-		$data = array(
-			'data'   => $output
-		);
+               $output = esc_html__(
+                  'Post not found or you are not allowed to view it.',
+                  'ymc-smart-filter'
+               );
 
-		wp_send_json($data);
-	}
+         // Check password protection.
+         } elseif (post_password_required($post)) {
+
+               $output = esc_html__(
+                  'This post is password protected.',
+                  'ymc-smart-filter'
+               );
+
+         } else {
+
+               $title = get_the_title($post_id);
+
+               $content = apply_filters('the_content', $post->post_content);
+
+               $output .= '<article class="popup-content">';
+
+               if (has_post_thumbnail($post_id)) :
+                  $output .= '<figure class="image-inner"><img src="' .
+                     esc_url(get_the_post_thumbnail_url($post_id, 'full')) . '"></figure>';
+               endif;
+
+               $output .= '<header class="title">' . esc_html($title) . '</header>';
+
+               $output .= '<div class="content">' . $content . '</div>';
+
+               $output .= '</article>';
+
+               $output = apply_filters(
+                  'ymc_popup_custom_layout_' . $filter_id,
+                  $output,
+                  $post_id
+               );
+
+               $output = apply_filters(
+                  'ymc_popup_custom_layout_' . $filter_id . '_' . $target_id,
+                  $output,
+                  $post_id
+               );
+         }
+
+      } else {
+
+         $output = esc_html__(
+               'Post not found',
+               'ymc-smart-filter'
+         );
+      }
+
+      $data = array(
+         'data' => $output
+      );
+
+      wp_send_json($data);
+   }
 
 }
 

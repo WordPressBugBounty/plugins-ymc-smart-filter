@@ -83,7 +83,7 @@ class FG_General_Settings {
                 <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
 		            <?php wp_nonce_field('plugin_settings_save'); ?>
                     <input type="hidden" name="action" value="plugin_settings_save">
-                    <div class="form-group">
+                    <div class="form-group is-hidden">
                         <div class="sub-headline"><?php esc_html_e('Legacy Mode', 'ymc-smart-filter'); ?></div>
                         <div class="field-description">
 	                        <?php esc_html_e('Activates the legacy version of the plugin for compatibility with your theme or other plugins.', 'ymc-smart-filter'); ?>

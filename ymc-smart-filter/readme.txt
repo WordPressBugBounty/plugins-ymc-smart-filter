@@ -1,12 +1,12 @@
 ===  YMC Filter ===
 Plugin Name: YMC Filter
 Contributors: YMC
-Version: 3.15.2
+Version: 3.16.0
 Donate link: https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=wss.office21@gmail.com&currency_code=USD
 Tags: filter, grid, ajax, search, posts
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 3.15.2
+Stable tag: 3.16.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://github.com/YMC-22/Filter-Grids/blob/main/LICENSE
@@ -79,6 +79,10 @@ If you prefer using the old version of YMC Filter, you can enable **Legacy Mode*
 
 == Changelog ==
 
+= 3.16.0 =
+- Removed the Legacy Mode switching option from plugin settings.
+- The modern REST API-based architecture is now used by default and cannot be switched back to Legacy Mode.
+- Existing Legacy Mode code is preserved for backward compatibility with older installations.
 = 3.15.0 =
 Added: Filter Summary sidebar widget displaying an overview of active filter settings across Query & Content, Display & Layout, and Features & Placement sections.
 = 3.14.2 =

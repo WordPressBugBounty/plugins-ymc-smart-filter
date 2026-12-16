@@ -22,14 +22,11 @@
         <div class="update-warning">
             <strong>⚠ <?php esc_html_e('Important: ', 'ymc-smart-filter'); ?></strong>
 			<?php esc_html_e('Please note: This major update is not backward compatible with earlier versions.', 'ymc-smart-filter'); ?><br>
-			<?php esc_html_e('After updating, you can always roll back to the previous version if needed. Your existing settings will not be deleted and will remain safe.', 'ymc-smart-filter'); ?>
+			<?php esc_html_e('Once you have updated, you will no longer be able to return to the previous version.', 'ymc-smart-filter'); ?>
             <br>
             <span class="backup-notice">
                 <?php esc_html_e('We still recommend making a full backup of your database before updating.', 'ymc-smart-filter'); ?>
-            </span><br>
-            <span class="version-switch">
-                <?php esc_html_e('You can switch between the new and old versions of the plugin at any time.', 'ymc-smart-filter'); ?>
-            </span><br>
+            </span><br>            
             <a href="https://github.com/YMC-22/Filter-Grids/blob/main/UPGRADE-NOTICE.md" target="_blank">
 				<?php esc_html_e('Learn more about the update', 'ymc-smart-filter'); ?>
             </a>
