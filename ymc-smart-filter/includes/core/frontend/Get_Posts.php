@@ -281,50 +281,113 @@ class Get_Posts {
 
 		endif;
 
-		// API Meta Query
-		if( !empty($meta_params) && is_array($meta_params) ) {
+      // API Meta Query
+      if ( ! empty( $meta_params ) && is_array( $meta_params ) ) {
+         $allowed_compares = [
+            '=', '!=', '>', '>=', '<', '<=',
+            'LIKE', 'NOT LIKE', 'IN', 'NOT IN',
+            'BETWEEN', 'NOT BETWEEN', 'EXISTS', 'NOT EXISTS',
+            'REGEXP', 'NOT REGEXP', 'RLIKE',
+         ];
+         $list_compares  = [ 'IN', 'NOT IN', 'BETWEEN', 'NOT BETWEEN' ];
+         $range_compares = [ 'BETWEEN', 'NOT BETWEEN' ];
 
-			$meta_query = [];
+         $relation      = 'AND';
+         $meta_query    = [];
+         $wp_meta_query = new \WP_Meta_Query();
 
-			foreach ( $meta_params as $array ) {
+         foreach ( $meta_params as $condition ) {
+            if ( ! is_array( $condition ) ) {
+               continue;
+            }
 
-				if( array_key_exists('relation', $array) ) {
-					$meta_query['relation'] = $array['relation'];
-				}
+            // Legacy callers may send the relation in its own array entry.
+            if ( is_string( $condition['relation'] ?? null ) ) {
+               $requested_relation = strtoupper( trim( $condition['relation'] ) );
+               $relation = $requested_relation === 'OR' ? 'OR' : 'AND';
+            }
 
-				$meta_query[] = [
-					'key' => $array['key'], // string
-					'value' => $array['value'], // string / array
-					'compare' => array_key_exists('compare', $array) ? $array['compare'] : 'IN',
-					'type' => array_key_exists('type', $array) ? $array['type'] : 'CHAR'
-				];
-			}
+            $key = $condition['key'] ?? null;
+            if ( ! is_scalar( $key ) || (string) $key === '' ) {
+               continue;
+            }
 
-			$args['meta_query'] = $meta_query;
-		}
+            $raw_value = $condition['value'] ?? null;
+            $compare   = array_key_exists( 'compare', $condition ) ? $condition['compare'] : 'IN';
 
-		// API Date Query
-		if( !empty($date_params) && is_array($date_params) ) {
+            if ( $compare === null ) {
+               $compare = is_array( $raw_value ) ? 'IN' : '=';
+            }
 
-			$date_query = [];
-			$sub_arr_date = [];
+            $compare = is_string( $compare ) ? strtoupper( $compare ) : '=';
+            if ( ! in_array( $compare, $allowed_compares, true ) ) {
+               $compare = '=';
+            }
 
-			foreach ( $date_params as $array ) {
+            if ( $compare === 'NOT EXISTS' || ( $compare === 'EXISTS' && $raw_value === null ) ) {
+               $value = '';
+            } elseif ( is_scalar( $raw_value ) ) {
+               $value = (string) $raw_value;
+            } elseif ( is_array( $raw_value ) && $raw_value && in_array( $compare, $list_compares, true ) ) {
+               $value = [];
+               foreach ( $raw_value as $item ) {
+                  if ( ! is_scalar( $item ) ) {
+                     continue 2;
+                  }
+                  $value[] = (string) $item;
+               }
+            } else {
+               continue;
+            }
 
-				if( array_key_exists('relation', $array) ) {
-					$date_query['relation'] = $array['relation'];
-				}
+            if ( in_array( $compare, $range_compares, true ) ) {
+               // Use the same separator as WordPress when checking a string range.
+               $bounds = is_array( $value ) ? $value : preg_split( '/[,\s]+/', $value );
+               if ( count( $bounds ) !== 2 ) {
+                  continue;
+               }
+            }
 
-				foreach ($array as $k => $v) {
-					$sub_arr_date[$k] = $v;
-				}
+            $type = $condition['type'] ?? 'CHAR';
+            $meta_query[] = [
+               'key'     => (string) $key,
+               'value'   => $value,
+               'compare' => $compare,
+               'type'    => $wp_meta_query->get_cast_for_type( is_string( $type ) ? $type : 'CHAR' ),
+            ];
+         }
 
-				$date_query[] = $sub_arr_date;
-				$sub_arr_date = [];
-			}
+         if ( $meta_query ) {
+            $meta_query['relation'] = $relation;
+            $args['meta_query'] = $meta_query;
+         }
+      }
 
-			$args['date_query'] = $date_query;
-		}
+
+      // API Date Query
+      if ( ! empty( $date_params ) && is_array( $date_params ) ) {
+         $relation = $date_params['relation'] ?? 'AND';
+         $relation = is_string( $relation ) ? strtoupper( trim( $relation ) ) : 'AND';
+         $legacy_date_query = [ 'relation' => $relation === 'OR' ? 'OR' : 'AND' ];
+
+         foreach ( $date_params as $clause ) {
+            if ( ! is_array( $clause ) ) {
+               continue;
+            }
+
+            if ( isset( $clause['relation'] ) && is_string( $clause['relation'] ) ) {
+               $relation = strtoupper( trim( $clause['relation'] ) );
+               $legacy_date_query['relation'] = $relation === 'OR' ? 'OR' : 'AND';
+            }
+
+            $legacy_date_query[] = $clause;
+         }
+
+         $sanitized_date_query = self::sanitize_date_query( $legacy_date_query );
+         if ( $sanitized_date_query !== [] ) {
+            $args['date_query'] = $sanitized_date_query;
+         }
+      }
 
 		// Suppress Filters
 		if( (int) $ymc_suppress_filters === 1 ) {
@@ -743,7 +806,7 @@ class Get_Posts {
 	 * Add condition to filter posts alphabetically based on starting letter of post title.
 	 *
 	 * @param string $where The WHERE clause of the query.
-	 * @param WP_Query $query The WP_Query object.
+	 * @param \WP_Query $query The WP_Query object.
 	 * @return string The modified WHERE clause.
 	 */
 	public function alphabetical_where( $where, $query ) {
@@ -857,6 +920,116 @@ class Get_Posts {
       );
 
       wp_send_json($data);
+   }
+
+   /**
+    * Sanitize and rebuild WP_Query date_query safely.
+    *
+    * @param mixed $raw   Raw date_query input.
+    * @param int   $depth Current nesting depth.
+    * @return array
+    */
+   private static function sanitize_date_query( $raw, int $depth = 0, string $parent_compare = '=' ): array {
+      if ( ! is_array( $raw ) || $depth > 16 ) {
+         return [];
+      }
+
+      global $wpdb;
+
+      $numeric_fields = [
+         'year', 'month', 'monthnum', 'week', 'w', 'dayofyear', 'day',
+         'dayofweek', 'dayofweek_iso', 'hour', 'minute', 'second',
+      ];
+      $boundary_fields = [ 'year', 'month', 'day', 'hour', 'minute', 'second' ];
+      $list_compares   = [ 'IN', 'NOT IN', 'BETWEEN', 'NOT BETWEEN' ];
+      $range_compares  = [ 'BETWEEN', 'NOT BETWEEN' ];
+      $allowed_compares = array_merge( [ '=', '!=', '>', '>=', '<', '<=' ], $list_compares );
+
+      $options = [];
+      $compare = $parent_compare;
+      if ( isset( $raw['compare'] ) ) {
+         $requested = is_string( $raw['compare'] ) ? strtoupper( trim( $raw['compare'] ) ) : '';
+         $compare = in_array( $requested, $allowed_compares, true ) ? $requested : '=';
+         $options['compare'] = $compare;
+      }
+
+      if ( isset( $raw['relation'] ) ) {
+         $relation = is_string( $raw['relation'] ) ? strtoupper( trim( $raw['relation'] ) ) : '';
+         $options['relation'] = $relation === 'OR' ? 'OR' : 'AND';
+      }
+
+      if ( isset( $raw['column'] ) && is_string( $raw['column'] ) ) {
+         $column = trim( $raw['column'] );
+         foreach ( [ 'post_date', 'post_date_gmt', 'post_modified', 'post_modified_gmt' ] as $allowed_column ) {
+            if ( $column === $allowed_column || $column === $wpdb->posts . '.' . $allowed_column ) {
+               $options['column'] = $column;
+               break;
+            }
+         }
+      }
+
+      $fields = array_merge( $numeric_fields, [ 'before', 'after', 'inclusive', 'compare', 'relation', 'column' ] );
+      $children = [];
+      foreach ( $raw as $key => $child ) {
+         if ( ! is_array( $child ) || in_array( $key, $fields, true ) ) {
+            continue;
+         }
+
+         $clause = self::sanitize_date_query( $child, $depth + 1, $compare );
+         if ( $clause !== [] ) {
+            $children[] = $clause;
+         }
+      }
+      if ( $children !== [] ) {
+         return $options + $children;
+      }
+
+      $date = [];
+      foreach ( $numeric_fields as $field ) {
+         $value = $raw[ $field ] ?? null;
+         if ( is_numeric( $value ) ) {
+            $date[ $field ] = (int) $value;
+         } elseif ( is_array( $value ) && in_array( $compare, $list_compares, true ) ) {
+            if ( $value === [] || count( array_filter( $value, 'is_numeric' ) ) !== count( $value ) ) {
+               continue;
+            }
+            if ( in_array( $compare, $range_compares, true ) && count( $value ) !== 2 ) {
+               continue;
+            }
+
+            $date[ $field ] = array_values( array_map( 'intval', $value ) );
+         }
+      }
+
+      foreach ( [ 'before', 'after' ] as $field ) {
+         $value = $raw[ $field ] ?? null;
+         if ( is_string( $value ) ) {
+            $value = sanitize_text_field( $value );
+            if ( $value !== '' && strtotime( $value ) !== false ) {
+               $date[ $field ] = $value;
+            }
+         } elseif ( is_array( $value ) ) {
+            $boundary = [];
+            foreach ( $boundary_fields as $part ) {
+               if ( isset( $value[ $part ] ) && is_numeric( $value[ $part ] ) ) {
+                  $boundary[ $part ] = absint( $value[ $part ] );
+               }
+            }
+            if ( $boundary !== [] ) {
+               $date[ $field ] = $boundary;
+            }
+         }
+      }
+
+      if ( $date === [] ) {
+         return [];
+      }
+
+      if ( isset( $raw['inclusive'] ) && is_scalar( $raw['inclusive'] ) ) {
+         $options['inclusive'] = (bool) $raw['inclusive'];
+      }
+
+      return $options + $date;
    }
 
 }
